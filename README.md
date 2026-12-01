@@ -2,9 +2,9 @@
 
 _[Русская версия](README.ru.md)_
 
-Self-hosted panel for tracking what you pay for and when. Servers, VPNs, proxies, domains and SaaS
-subscriptions in one list, sorted by the next payment date, with Telegram reminders before the money
-is due.
+Self-hosted panel for tracking what you pay for and when — and where the team's money goes. Servers,
+VPNs, proxies, domains and SaaS subscriptions in one list with Telegram reminders, plus a finance
+board for team expenses, income and project shares, with approvals right in Telegram.
 
 Built for one person or a small team. No SaaS, no accounts anywhere else — one command on your own
 machine.
@@ -68,8 +68,8 @@ must match the data, otherwise saved secrets stop decrypting.
 
 ## What this is
 
-A single place that answers two questions about your infrastructure: **what do I pay for and when**,
-and **is it still alive**.
+A single place that answers three questions about your infrastructure: **what do I pay for and
+when**, **is it still alive**, and **where does the team's money go**.
 
 Payments are easy to miss. A domain expires on a Tuesday, a VPS is suspended over a weekend, a
 subscription renews at a price you meant to review months ago. Every provider has its own panel and
@@ -108,6 +108,34 @@ month, where the spikes are exactly your quarterly, semi-annual and yearly bills
 Per-currency sums are exact. Under them is a total converted into the one currency you pick in the
 settings, at rates taken from four free sources and cached for an hour. When a rate is missing, the
 currency is listed as unconverted instead of silently dropping out of the sum.
+
+### Team finance
+
+A shared board for the team's money, next to the payment list: expenses and payouts on the team, a
+project, or a person; income landing on the team or a project. Three live balances — **team →
+project → member** — computed from the same entries, never stored.
+
+Projects have members with **income shares (%)**: an incoming payment can be split instantly by
+shares, and whatever is left stays on the project's balance until you distribute it by hand — in
+percent or in exact amounts. Resources from the payment list can be linked to a project, and marking
+one **paid** automatically books it as that project's expense.
+
+Members don't need accounts: a teammate can exist as a name with a balance, and you link them to a
+user account later — in either direction. Expenses from regular users go through **approval**: a
+financier (appointed in the settings) gets ✅/❌ buttons — right in the group where the expense was
+created, or in their DM. Recurring expenses are generated on schedule by the worker. Amounts keep
+the original currency plus a base conversion fixed at entry time. Every change lands in the audit
+log with before → after.
+
+### The finance bot
+
+The Telegram bot is also a quick-actions console. `/expense` (or the menu button) runs a short
+dialog — amount, currency (configurable quick buttons), where (team / project / member), title,
+tags, confirm — all in **one edited message**, not a staircase of new ones; `/cancel` aborts at any
+step. Groups must be approved in the panel before the bot talks in them; strangers always get the
+same polite stub. Pressing **Open the panel** signs you in via Telegram WebApp — no password, only
+for linked accounts. The design doc lives in
+[`docs/finance-board/spec.md`](docs/finance-board/spec.md).
 
 ### Telegram reminders
 
@@ -168,14 +196,20 @@ not), alerts when a server goes down, scheduled backup pulls.
 
 ## Screens
 
-| Screen           | What's there                                                                           |
-| ---------------- | -------------------------------------------------------------------------------------- |
-| `/dashboard`     | Spend for the month and the year, what's due soon, server health                       |
-| `/resources`     | The main table: everything you pay for, with filters and search                        |
-| `/notifications` | Telegram bots, their chats and filters, reachability check                             |
-| `/settings`      | Time zone, quiet hours, captcha, proxy, metric retention, total currency, bot language |
-| `/users`         | Accounts, roles, password resets                                                       |
-| `/profile`       | Language, password, two-factor, active sessions                                        |
+| Screen              | What's there                                                                                                                                              |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/dashboard`        | Spend for the month and the year, what's due soon, server health                                                                                          |
+| `/resources`        | The main table: everything you pay for, with filters and search                                                                                           |
+| `/finance`          | Board: balances, member/project tables, recent operations, upcoming recurring                                                                             |
+| `/finance/expenses` | Expenses and payouts with statuses and approval buttons; recurring templates                                                                              |
+| `/finance/income`   | Income with share-splitting on entry                                                                                                                      |
+| `/finance/projects` | Project cards: balance, members and shares, resources, monthly chart, quick add                                                                           |
+| `/finance/team`     | Members: balances, account linking, deactivation                                                                                                          |
+| `/finance/audit`    | Audit log with before → after diffs                                                                                                                       |
+| `/notifications`    | Telegram bots, their chats and filters, reachability check                                                                                                |
+| `/settings`         | Time zone, quiet hours, captcha, proxy, metric retention, total currency, bot language, finance & bot (quick currencies/tags, financier, approved groups) |
+| `/users`            | Accounts, roles, password resets                                                                                                                          |
+| `/profile`          | Language, password, two-factor, Telegram link, active sessions                                                                                            |
 
 ## How the agent works
 
@@ -393,20 +427,24 @@ the server's `.env`.
 
 ## Notes on the code
 
-| Path                            | What's there                                                              |
-| ------------------------------- | ------------------------------------------------------------------------- |
-| `src/lib/permissions.ts`        | the permission map. Isomorphic: edge middleware, API and UI share it      |
-| `src/lib/auth.ts`               | JWT signing and verification, `requirePermission`, DB revalidation        |
-| `src/lib/resources.ts`          | visibility rule, billing period arithmetic, due-date levels               |
-| `src/lib/notify.ts`             | reminder selection, bot filters, message text                             |
-| `src/lib/telegram.ts`           | thin Bot API client                                                       |
-| `src/lib/ssh-install.ts`        | SSH transport for agent installation: TOFU fingerprint, script over stdin |
-| `src/lib/monitoring.ts`         | health from snapshot freshness, parsing of what the agent sent            |
-| `src/lib/i18n/`                 | dictionaries and the translation engine (Intl-based plurals)              |
-| `public/agent.sh`               | the agent itself                                                          |
-| `public/install.sh`             | idempotent installer, systemd timer or cron                               |
-| `src/components/data-table.tsx` | server-driven tables: search, sort, filters, row actions                  |
-| `src/components/ui/`            | shadcn components, owned by this repository                               |
+| Path                            | What's there                                                               |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| `src/lib/permissions.ts`        | the permission map. Isomorphic: edge middleware, API and UI share it       |
+| `src/lib/auth.ts`               | JWT signing and verification, `requirePermission`, DB revalidation         |
+| `src/lib/resources.ts`          | visibility rule, billing period arithmetic, due-date levels                |
+| `src/lib/notify.ts`             | reminder selection, bot filters, message text                              |
+| `src/lib/finance.ts`            | pure finance logic: balances, share splitting, scope invariants            |
+| `src/lib/finance-service.ts`    | expense creation shared by the API and the bot (audit, conversion, status) |
+| `src/lib/tg-bot.ts`             | bot updates: expense FSM (one edited message), approvals, group gating     |
+| `src/lib/tg-auth.ts`            | Telegram WebApp initData validation (canonical HMAC, `signature` included) |
+| `src/lib/telegram.ts`           | thin Bot API client                                                        |
+| `src/lib/ssh-install.ts`        | SSH transport for agent installation: TOFU fingerprint, script over stdin  |
+| `src/lib/monitoring.ts`         | health from snapshot freshness, parsing of what the agent sent             |
+| `src/lib/i18n/`                 | dictionaries and the translation engine (Intl-based plurals)               |
+| `public/agent.sh`               | the agent itself                                                           |
+| `public/install.sh`             | idempotent installer, systemd timer or cron                                |
+| `src/components/data-table.tsx` | server-driven tables: search, sort, filters, row actions                   |
+| `src/components/ui/`            | shadcn components, owned by this repository                                |
 
 Code checks a **permission**, never a role. Roles only hand out permission sets, so adding one is a
 single line in `ROLE_PERMISSIONS`.
