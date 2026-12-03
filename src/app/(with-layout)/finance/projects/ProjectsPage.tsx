@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/search-select";
+import { BarChart } from "@/components/ui/bar-chart";
 import { apiFetch, apiJson } from "@/lib/client-api";
 import { useI18n } from "@/components/i18n-provider";
 import { usePermissions } from "@/lib/use-permissions";
@@ -245,13 +246,6 @@ export default function ProjectsPage({
     stats: Record<string, { income: number; expense: number }>
   ) => Object.keys(stats).sort();
 
-  const maxMonthly = (
-    stats: Record<string, { income: number; expense: number }>
-  ) => {
-    const vals = Object.values(stats).flatMap(s => [s.income, s.expense]);
-    return Math.max(1, ...vals);
-  };
-
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -297,7 +291,6 @@ export default function ProjectsPage({
               ? (detail?.dailyStats ?? {})
               : (detail?.monthlyStats ?? {});
           const keys = monthKeys(stats);
-          const maxVal = maxMonthly(stats);
 
           return (
             <Card key={p.id} className="flex flex-col">
@@ -480,53 +473,29 @@ export default function ProjectsPage({
                             ))}
                           </div>
                         </div>
-                        <div className="flex h-32 items-end gap-2">
-                          {keys.map((key, idx) => {
-                            const s = stats[key];
-                            const incH = (s.income / maxVal) * 100;
-                            const expH = (s.expense / maxVal) * 100;
-                            // В дневном режиме 30 бары: подписи только на каждом
-                            // пятом, иначе ось превращается в кашу.
-                            const label =
+                        <BarChart
+                          data={keys.map(key => ({
+                            x:
                               chartMode === "daily"
-                                ? idx % 5 === 0
-                                  ? key.slice(8, 10)
-                                  : ""
-                                : key.slice(5);
-                            return (
-                              <div
-                                key={key}
-                                className="flex flex-1 flex-col items-center gap-1"
-                              >
-                                <div className="flex h-28 w-full items-end gap-0.5">
-                                  <div
-                                    className="w-1/2 rounded-sm bg-success"
-                                    style={{ height: `${Math.max(incH, 2)}%` }}
-                                    title={`${key}: +${s.income}`}
-                                  />
-                                  <div
-                                    className="w-1/2 rounded-sm bg-destructive"
-                                    style={{ height: `${Math.max(expH, 2)}%` }}
-                                    title={`${key}: -${s.expense}`}
-                                  />
-                                </div>
-                                <span className="text-[10px] text-muted-foreground">
-                                  {label}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                        <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-                          <span className="inline-flex items-center gap-1">
-                            <span className="size-2 rounded-sm bg-success" />
-                            {t("finance.projects.income")}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <span className="size-2 rounded-sm bg-destructive" />
-                            {t("finance.projects.expense")}
-                          </span>
-                        </div>
+                                ? key.slice(8, 10)
+                                : key.slice(5),
+                            income: stats[key].income,
+                            expense: stats[key].expense,
+                          }))}
+                          series={[
+                            {
+                              key: "income",
+                              label: t("finance.projects.income"),
+                              color: "var(--success)",
+                            },
+                            {
+                              key: "expense",
+                              label: t("finance.projects.expense"),
+                              color: "var(--destructive)",
+                            },
+                          ]}
+                          formatY={v => fmtNum(v)}
+                        />
                       </div>
                     )}
 
