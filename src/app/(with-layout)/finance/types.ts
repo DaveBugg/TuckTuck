@@ -98,6 +98,7 @@ export type ProjectDetail = {
   resources: ProjectResource[];
   recentOps: ProjectRecentOp[];
   monthlyStats: Record<string, ProjectMonthlyStat>;
+  dailyStats: Record<string, ProjectMonthlyStat>;
 };
 
 export type DistributionRow = {

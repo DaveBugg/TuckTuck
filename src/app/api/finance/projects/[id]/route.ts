@@ -4,7 +4,7 @@ import { requirePermission } from "@/lib/auth";
 import { toApiError } from "@/lib/list-query";
 import { tForRequest } from "@/lib/i18n/server";
 import { writeAudit } from "@/lib/finance-audit";
-import { buildMonthlyStats } from "@/lib/finance";
+import { buildDailyStats, buildMonthlyStats } from "@/lib/finance";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -30,6 +30,9 @@ export async function GET(req: Request, ctx: Ctx) {
           },
         },
         resources: {
+          // Выведенные из эксплуатации в карточке проекта не показываем: они
+          // уже не «текущие расходы» проекта, только история.
+          where: { isActive: true },
           select: {
             id: true,
             name: true,
@@ -49,53 +52,80 @@ export async function GET(req: Request, ctx: Ctx) {
     since.setUTCMonth(since.getUTCMonth() - 11);
     since.setUTCDate(1);
     since.setUTCHours(0, 0, 0, 0);
+    // Для дневной статистики — последние 30 дней, тоже от полуночи UTC.
+    const dailySince = new Date();
+    dailySince.setUTCHours(0, 0, 0, 0);
+    dailySince.setUTCDate(dailySince.getUTCDate() - 29);
 
-    const [recentIncomes, recentExpenses, monthlyIncomes, monthlyExpenses] =
-      await prisma.$transaction([
-        prisma.income.findMany({
-          where: { projectId: id },
-          orderBy: { date: "desc" },
-          take: 10,
-          select: {
-            id: true,
-            title: true,
-            amount: true,
-            currency: true,
-            amountBase: true,
-            date: true,
-          },
-        }),
-        prisma.expense.findMany({
-          where: { projectId: id, kind: "EXPENSE", status: "APPROVED" },
-          orderBy: { date: "desc" },
-          take: 10,
-          select: {
-            id: true,
-            title: true,
-            amount: true,
-            currency: true,
-            amountBase: true,
-            date: true,
-          },
-        }),
-        prisma.income.groupBy({
-          by: ["date"],
-          where: { projectId: id, date: { gte: since } },
-          orderBy: { date: "asc" },
-          _sum: { amountBase: true },
-        }),
-        prisma.expense.groupBy({
-          by: ["date"],
-          where: {
-            projectId: id,
-            kind: "EXPENSE",
-            status: "APPROVED",
-            date: { gte: since },
-          },
-          orderBy: { date: "asc" },
-          _sum: { amountBase: true },
-        }),
-      ]);
+    const [
+      recentIncomes,
+      recentExpenses,
+      monthlyIncomes,
+      monthlyExpenses,
+      dailyIncomes,
+      dailyExpenses,
+    ] = await prisma.$transaction([
+      prisma.income.findMany({
+        where: { projectId: id },
+        orderBy: { date: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          title: true,
+          amount: true,
+          currency: true,
+          amountBase: true,
+          date: true,
+        },
+      }),
+      prisma.expense.findMany({
+        where: { projectId: id, kind: "EXPENSE", status: "APPROVED" },
+        orderBy: { date: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          title: true,
+          amount: true,
+          currency: true,
+          amountBase: true,
+          date: true,
+        },
+      }),
+      prisma.income.groupBy({
+        by: ["date"],
+        where: { projectId: id, date: { gte: since } },
+        orderBy: { date: "asc" },
+        _sum: { amountBase: true },
+      }),
+      prisma.expense.groupBy({
+        by: ["date"],
+        where: {
+          projectId: id,
+          kind: "EXPENSE",
+          status: "APPROVED",
+          date: { gte: since },
+        },
+        orderBy: { date: "asc" },
+        _sum: { amountBase: true },
+      }),
+      prisma.income.groupBy({
+        by: ["date"],
+        where: { projectId: id, date: { gte: dailySince } },
+        orderBy: { date: "asc" },
+        _sum: { amountBase: true },
+      }),
+      prisma.expense.groupBy({
+        by: ["date"],
+        where: {
+          projectId: id,
+          kind: "EXPENSE",
+          status: "APPROVED",
+          date: { gte: dailySince },
+        },
+        orderBy: { date: "asc" },
+        _sum: { amountBase: true },
+      }),
+    ]);
 
     const monthlyStats = buildMonthlyStats(
       monthlyIncomes.map(m => ({
@@ -103,6 +133,16 @@ export async function GET(req: Request, ctx: Ctx) {
         date: m.date,
       })),
       monthlyExpenses.map(m => ({
+        amountBase: m._sum?.amountBase ?? 0,
+        date: m.date,
+      }))
+    );
+    const dailyStats = buildDailyStats(
+      dailyIncomes.map(m => ({
+        amountBase: m._sum?.amountBase ?? 0,
+        date: m.date,
+      })),
+      dailyExpenses.map(m => ({
         amountBase: m._sum?.amountBase ?? 0,
         date: m.date,
       }))
@@ -147,6 +187,7 @@ export async function GET(req: Request, ctx: Ctx) {
           .sort((a, b) => +new Date(b.date) - +new Date(a.date))
           .slice(0, 10),
         monthlyStats,
+        dailyStats,
       },
     });
   } catch (e) {

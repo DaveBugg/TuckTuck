@@ -171,3 +171,35 @@ export function buildMonthlyStats(
   }
   return stats;
 }
+
+/**
+ * Собрать статистику доходов/расходов по дням за последние N дней (ключ ГГГГ-ММ-ДД).
+ * Дни без операций присутствуют с нулями: без них бары не выровняются по осям,
+ * и «тихую» неделю нельзя отличить от дырки в данных.
+ */
+export function buildDailyStats(
+  incomes: { amountBase: AmountValue; date: Date | string }[],
+  expenses: { amountBase: AmountValue; date: Date | string }[],
+  days = 30
+): Record<string, MonthlyStat> {
+  const out: Record<string, MonthlyStat> = {};
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(today);
+    d.setUTCDate(d.getUTCDate() - i);
+    out[d.toISOString().slice(0, 10)] = { income: 0, expense: 0 };
+  }
+
+  const key = (d: Date | string) =>
+    (d instanceof Date ? d : new Date(d)).toISOString().slice(0, 10);
+  for (const item of incomes) {
+    const k = key(item.date);
+    if (k in out) out[k].income += toNum(item.amountBase);
+  }
+  for (const item of expenses) {
+    const k = key(item.date);
+    if (k in out) out[k].expense += toNum(item.amountBase);
+  }
+  return out;
+}

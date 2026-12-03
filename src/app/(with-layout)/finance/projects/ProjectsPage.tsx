@@ -49,6 +49,8 @@ export default function ProjectsPage({
   const { can } = usePermissions();
   const { confirm } = useConfirm();
   const [reloadKey, setReloadKey] = useState(0);
+  // График на карточках: по дням (последние 30) или по месяцам (12 мес).
+  const [chartMode, setChartMode] = useState<"daily" | "monthly">("daily");
   const [summary, setSummary] = useState<Summary | null>(null);
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [monthIncomes, setMonthIncomes] = useState<Map<string, number>>(
@@ -290,7 +292,10 @@ export default function ProjectsPage({
           const members = detail?.members ?? [];
           const activeMembers = members.filter(m => m.active);
           const resources = detail?.resources ?? [];
-          const stats = detail?.monthlyStats ?? {};
+          const stats =
+            chartMode === "daily"
+              ? (detail?.dailyStats ?? {})
+              : (detail?.monthlyStats ?? {});
           const keys = monthKeys(stats);
           const maxVal = maxMonthly(stats);
 
@@ -450,14 +455,44 @@ export default function ProjectsPage({
 
                     {keys.length > 0 && (
                       <div>
-                        <p className="mb-2 text-sm font-medium">
-                          {t("finance.projects.monthlyStats")}
-                        </p>
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <p className="text-sm font-medium">
+                            {chartMode === "daily"
+                              ? t("finance.projects.dailyStats")
+                              : t("finance.projects.monthlyStats")}
+                          </p>
+                          <div className="flex overflow-hidden rounded-md border text-xs">
+                            {(["daily", "monthly"] as const).map(mode => (
+                              <button
+                                key={mode}
+                                type="button"
+                                onClick={() => setChartMode(mode)}
+                                className={`px-2.5 py-1 ${
+                                  chartMode === mode
+                                    ? "bg-primary text-primary-foreground"
+                                    : "text-muted-foreground hover:bg-accent"
+                                }`}
+                              >
+                                {mode === "daily"
+                                  ? t("finance.projects.modeDaily")
+                                  : t("finance.projects.modeMonthly")}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                         <div className="flex h-32 items-end gap-2">
-                          {keys.map(key => {
+                          {keys.map((key, idx) => {
                             const s = stats[key];
                             const incH = (s.income / maxVal) * 100;
                             const expH = (s.expense / maxVal) * 100;
+                            // В дневном режиме 30 бары: подписи только на каждом
+                            // пятом, иначе ось превращается в кашу.
+                            const label =
+                              chartMode === "daily"
+                                ? idx % 5 === 0
+                                  ? key.slice(8, 10)
+                                  : ""
+                                : key.slice(5);
                             return (
                               <div
                                 key={key}
@@ -476,7 +511,7 @@ export default function ProjectsPage({
                                   />
                                 </div>
                                 <span className="text-[10px] text-muted-foreground">
-                                  {key.slice(5)}
+                                  {label}
                                 </span>
                               </div>
                             );

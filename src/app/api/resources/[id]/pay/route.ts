@@ -14,6 +14,9 @@ import {
 
 type Ctx = { params: Promise<{ id: string }> };
 
+/** Оплата за тот же период уже записана (пред-проверка, уникальный индекс или атомарный сдвиг даты). */
+class PayConflictError extends Error {}
+
 /**
  * Отметить оплату: пишем строку в историю, двигаем дату следующей оплаты и,
  * если ресурс привязан к проекту, создаём утверждённый расход проекта.
@@ -75,6 +78,20 @@ export async function POST(req: Request, ctx: Ctx) {
 
     const next = addPeriod(r.nextPaymentAt, r.periodValue, r.periodUnit);
 
+    // Идемпотентность: за период платим один раз. Пред-проверка ловит обычный
+    // повтор (панель→бот, кнопка дважды), а уникальный индекс (resourceId,
+    // paidAt) — гонку двух одновременных запросов.
+    const already = await prisma.resourcePayment.findFirst({
+      where: { resourceId: r.id, paidAt },
+      select: { id: true },
+    });
+    if (already) {
+      return NextResponse.json(
+        { error: t("res.err.alreadyPaid") },
+        { status: 409 }
+      );
+    }
+
     // Если ресурс привязан к проекту, готовим расход заранее: при отсутствии
     // кураса сразу вернём 400, не начиная транзакцию.
     let prepared: ExpenseInput | null = null;
@@ -95,16 +112,25 @@ export async function POST(req: Request, ctx: Ctx) {
     }
 
     const updated = await prisma.$transaction(async tx => {
-      await tx.resourcePayment.create({
-        data: {
-          resourceId: r.id,
-          amount,
-          currency: r.currency,
-          paidAt,
-          note: typeof b.note === "string" ? b.note.trim() : "",
-          recordedById: me.id,
-        },
-      });
+      try {
+        await tx.resourcePayment.create({
+          data: {
+            resourceId: r.id,
+            amount,
+            currency: r.currency,
+            paidAt,
+            note: typeof b.note === "string" ? b.note.trim() : "",
+            recordedById: me.id,
+          },
+        });
+      } catch (e: any) {
+        // Гонка: кто-то успел записать ту же оплату между пред-проверкой и
+        // вставкой. Уникальный индекс превращает вторую вставку в P2002.
+        if (e?.code === "P2002") {
+          throw new PayConflictError();
+        }
+        throw e;
+      }
       if (prepared) {
         await createExpense({
           me,
@@ -113,11 +139,14 @@ export async function POST(req: Request, ctx: Ctx) {
           tx,
         });
       }
-      return tx.resource.update({
-        where: { id: r.id },
+      // Сдвиг — атомарный захват даты: если параллельный запрос уже сдвинул
+      // её, наш update не пройдёт (count=0), и это тот же конфликт оплаты.
+      const shift = await tx.resource.updateMany({
+        where: { id: r.id, nextPaymentAt: r.nextPaymentAt },
         data: { nextPaymentAt: next },
-        select: { id: true, nextPaymentAt: true },
       });
+      if (shift.count === 0) throw new PayConflictError();
+      return { nextPaymentAt: next };
     });
 
     return NextResponse.json({
@@ -125,6 +154,12 @@ export async function POST(req: Request, ctx: Ctx) {
       nextPaymentAt: updated.nextPaymentAt.toISOString().slice(0, 10),
     });
   } catch (e) {
+    if (e instanceof PayConflictError) {
+      return NextResponse.json(
+        { error: t("res.err.alreadyPaid") },
+        { status: 409 }
+      );
+    }
     return toApiError(e, t);
   }
 }

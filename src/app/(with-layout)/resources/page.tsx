@@ -319,6 +319,15 @@ export default function ResourcesPage() {
             emptyText={t("res.empty")}
             filters={[
               {
+                id: "status",
+                label: t("res.filter.status"),
+                options: [
+                  { value: "active", label: t("res.filter.statusActive") },
+                  { value: "retired", label: t("res.filter.statusRetired") },
+                  { value: "all", label: t("res.filter.statusAll") },
+                ],
+              },
+              {
                 id: "due",
                 label: t("res.filter.due"),
                 options: [3, 7, 14].map(n => ({

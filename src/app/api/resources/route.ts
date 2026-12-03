@@ -108,9 +108,17 @@ export async function GET(req: Request) {
     const tagId = p.get("tagId");
     const projectId = p.get("projectId");
     const due = p.get("due"); // 3 | 7 | 14 — «оплатить в ближайшие N дней»
+    // active (по умолчанию) | retired | all. Выведенные из эксплуатации не
+    // мешают повседневным спискам — показываются только когда их просят явно.
+    const status = p.get("status");
 
     const where: Prisma.ResourceWhereInput = {
       ...visibilityWhere(me),
+      ...(status === "retired"
+        ? { isActive: false }
+        : status === "all"
+          ? {}
+          : { isActive: true }),
       ...(KINDS.includes(kind as any) ? { kind: kind as any } : {}),
       ...(providerId ? { providerId } : {}),
       ...(tagId ? { tags: { some: { tagId } } } : {}),

@@ -330,7 +330,9 @@ model ResourcePayment {
   recordedBy   User?    @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
 
-  @@index([resourceId, paidAt])
+  // Оплата за один и тот же период — ровно один раз. Иначе «отметить оплату»
+  // из панели и кнопка «оплачено» в боте писали бы две строки за одну дату.
+  @@unique([resourceId, paidAt])
 }
 
 // ──────────────────── Напоминания об оплате ────────────────────

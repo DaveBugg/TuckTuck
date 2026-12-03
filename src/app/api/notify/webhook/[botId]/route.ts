@@ -210,6 +210,24 @@ export async function POST(req: Request, ctx: Ctx) {
         prepared = prep;
       }
 
+      // Идемпотентность панель↔бот: если за этот период уже есть оплата
+      // (например, отметили из панели), второй строки не создаём — сообщение
+      // просто помечаем обработанным.
+      const dup = await prisma.resourcePayment.findFirst({
+        where: { resourceId: r.id, paidAt: from },
+        select: { id: true },
+      });
+      if (dup) {
+        await prisma.notifyMessage.updateMany({
+          where: { id: msg.id, actedAction: "" },
+          data: { actedAction: "paid", actedAt: new Date(), actedBy: who },
+        });
+        await finish(
+          t("bot.paid.text", { date: next.toISOString().slice(0, 10) })
+        );
+        return reply(t("bot.already.paid"), true);
+      }
+
       // Захват и запись в одной транзакции: если упадём после записи платежа,
       // но до пометки, ретрай Telegram не запишет платёж второй раз.
       const ALREADY_HANDLED = "already-handled";
@@ -226,15 +244,22 @@ export async function POST(req: Request, ctx: Ctx) {
           }
           handled = true;
 
-          await tx.resourcePayment.create({
-            data: {
-              resourceId: r.id,
-              amount: r.amount,
-              currency: r.currency,
-              paidAt: from,
-              note: t("bot.paid.note"),
-            },
-          });
+          try {
+            await tx.resourcePayment.create({
+              data: {
+                resourceId: r.id,
+                amount: r.amount,
+                currency: r.currency,
+                paidAt: from,
+                note: t("bot.paid.note"),
+              },
+            });
+          } catch (e: any) {
+            // Гонка панель↔бот между пред-проверкой и вставкой: уникальный
+            // индекс (resourceId, paidAt) превращает вторую запись в P2002.
+            if (e?.code === "P2002") throw new Error(ALREADY_HANDLED);
+            throw e;
+          }
           if (prepared) {
             await createExpense({
               data: prepared,
