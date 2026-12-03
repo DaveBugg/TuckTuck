@@ -38,6 +38,7 @@ import { useI18n } from "@/components/i18n-provider";
 import type { TFunc } from "@/lib/i18n/translate";
 import ResourceForm from "./ResourceForm";
 import AgentDialog from "./AgentDialog";
+import RetireDialog from "./RetireDialog";
 import MonitorCell from "./MonitorCell";
 import type { SystemView } from "@/components/monitoring/metrics";
 import type { Catalog, ResourceRow } from "./types";
@@ -87,6 +88,9 @@ export default function ResourcesPage() {
     open: false,
   });
   const [agent, setAgent] = useState<{ open: boolean; row?: ResourceRow }>({
+    open: false,
+  });
+  const [retire, setRetire] = useState<{ open: boolean; row?: ResourceRow }>({
     open: false,
   });
   const [catalog, setCatalog] = useState<Catalog>({
@@ -366,6 +370,12 @@ export default function ResourcesPage() {
                 onClick: row => setAgent({ open: true, row }),
               },
               {
+                label: t("res.retire.action"),
+                permission: "resources.manage",
+                hidden: row => !row.isActive,
+                onClick: row => setRetire({ open: true, row }),
+              },
+              {
                 label: t("common.edit"),
                 permission: "resources.manage",
                 onClick: row => setModal({ open: true, row }),
@@ -401,6 +411,13 @@ export default function ResourcesPage() {
         row={agent.row}
         onClose={() => setAgent({ open: false })}
         onChanged={() => setReloadKey(k => k + 1)}
+      />
+
+      <RetireDialog
+        open={retire.open}
+        row={retire.row}
+        onClose={() => setRetire({ open: false })}
+        onRetired={() => setReloadKey(k => k + 1)}
       />
 
       <ResourceForm
