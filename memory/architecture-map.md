@@ -93,6 +93,8 @@ singletons — prisma, redis, кеш настроек. Новую логику �
 
 ## `src/components`
 
+`app-shell.tsx`+`nav-items.ts` (оболочка/меню) · `data-table.tsx` (server-driven таблица) · **`bar-chart.tsx`** (свой SVG-график: сетка, оси, тултип, легенда — для всех диаграмм) · `date-picker.tsx` (vanilla-calendar-pro инлайн) · `password-input.tsx` · `monitoring/{metrics,history}.tsx` · `ui/*` (shadcn, собственность репо) · `confirm-dialog.tsx` · `i18n-provider.tsx`, `theme-provider.tsx` · `captcha/turnstile.tsx`
+
 `app-shell.tsx`+`nav-items.ts` (оболочка/меню) · `data-table.tsx` (server-driven таблица:
 поиск/сорт/фильтры/действия) · `monitoring/{metrics,history}.tsx` · `ui/*` (shadcn, собственность
 репо) · `confirm-dialog.tsx` (свои окна вместо `confirm()`) · `i18n-provider.tsx`,
