@@ -24,6 +24,15 @@
 - [x] Проверки: `type-check` чисто, `lint` (0 errors, 1 старый warning),
       `npm test` (211 passed / 1 skipped), `npm run build` OK
 
+## 2026-12-03 — Вывод ресурса из эксплуатации
+
+- [x] `POST /api/resources/[id]/retire`: `isActive=false` (напоминания/итоги/мониторинг гаснут),
+      отзыв agentToken, выключение PaymentReminder, опциональный wipeData (креды + SSH-поля).
+      История платежей сохраняется (проверено живым прогоном: payments=1, creds=0)
+- [x] `RetireDialog` на /resources: подтверждение + свитч «стереть доступы», вернуть = включить
+      активен в форме
+- [x] Память: семантика `isActive` задокументирована в комментариях endpoint'а
+
 ## 2026-11-25 — Тема календаря + фикс 401-цикла
 
 - [x] Календарь vanilla-calendar-pro переведён на токены темы панели (`globals.css`, блок `.vc` —
