@@ -498,7 +498,7 @@ export default function ProjectsPage({
                                 key={key}
                                 className="flex flex-1 flex-col items-center gap-1"
                               >
-                                <div className="flex w-full items-end gap-0.5">
+                                <div className="flex h-28 w-full items-end gap-0.5">
                                   <div
                                     className="w-1/2 rounded-sm bg-success"
                                     style={{ height: `${Math.max(incH, 2)}%` }}
